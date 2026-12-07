@@ -1,0 +1,7 @@
+# Tarot Teacher
+
+An installable web app (PWA) for learning to read tarot: mini lessons (flash cards, match up, quick quiz) on the Major Arcana, suits and numbers; a daily card; and practice readings with tap-to-reveal hints, full readings and reversed readings.
+
+Upright meanings come from a personal tarot quick-reference guide. Reversed meanings, Major Arcana hints and spread positions are drafts and are tagged "draft" in the app.
+
+No build step: plain HTML, CSS and JavaScript. Card content lives in `data.js`.

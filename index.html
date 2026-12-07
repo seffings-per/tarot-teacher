@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#12353a">
+  <meta name="description" content="Learn to read tarot with mini lessons, a daily card and practice readings.">
+  <title>Tarot Teacher</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <button id="back" class="icon-btn" aria-label="Back" hidden>‹</button>
+    <h1 id="title">Tarot Teacher</h1>
+  </header>
+  <main id="view" tabindex="-1"></main>
+  <nav class="tabs" aria-label="Main">
+    <a href="#home" data-tab="home"><span>☾</span>Home</a>
+    <a href="#lessons" data-tab="lessons"><span>✎</span>Lessons</a>
+    <a href="#daily" data-tab="daily"><span>☀</span>Daily</a>
+    <a href="#reading" data-tab="reading"><span>✦</span>Reading</a>
+  </nav>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
