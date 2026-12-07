@@ -5,3 +5,5 @@ An installable web app (PWA) for learning to read tarot: mini lessons (flash car
 Upright meanings come from a personal tarot quick-reference guide. Reversed meanings, Major Arcana hints and spread positions are drafts and are tagged "draft" in the app.
 
 No build step: plain HTML, CSS and JavaScript. Card content lives in `data.js`.
+
+Card images: Pamela Colman Smith's art for the Rider-Waite-Smith deck (1909), public domain, resized from the scans in the `@cometpisces/tarot-kit-images` npm package.

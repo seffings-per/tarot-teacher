@@ -242,7 +242,7 @@ function buildDeck() {
       const [up, rev] = COURTS[s][i];
       const name = `${rank.name} of ${s}`;
       deck.push({
-        id: s[0] + rank.name[0], kind: "court", suit: s, rank: rank.name, name,
+        id: s[0] + rank.name.slice(0, 2), kind: "court", suit: s, rank: rank.name, name,
         label: rank.name[0], color: S.color, sym: S.sym,
         keywords: up,
         hint: `A ${rank.who.toLowerCase()} with ${S.el.toLowerCase()} energy. ${rank.name}s: ${rank.about.split(",")[0].toLowerCase()}.`,
@@ -253,6 +253,8 @@ function buildDeck() {
       });
     });
   }
+  // Card art: Pamela Colman Smith, Rider-Waite-Smith deck (1909), public domain.
+  for (const c of deck) c.img = `cards/${c.id}.jpg`;
   return deck;
 }
 

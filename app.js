@@ -14,6 +14,8 @@ const store = {
 const draftTag = (on) => on ? '<span class="draft" title="Written for the app, not from your guide">draft</span>' : "";
 
 function cardFace(c, opts = {}) {
+  if (c.img) return `<div class="card img ${opts.big ? "big" : ""} ${opts.reversed ? "reversed" : ""}" role="img" aria-label="${esc(c.name)}${opts.reversed ? " (reversed)" : ""}">
+    <img src="${c.img}" alt="" loading="lazy"></div>`;
   return `<div class="card ${opts.big ? "big" : ""} ${opts.reversed ? "reversed" : ""}" style="--c:${c.color}" aria-label="${esc(c.name)}${opts.reversed ? " (reversed)" : ""}">
     <div class="lab">${esc(c.label)}</div><div class="sym">${c.sym}</div><div class="nm">${esc(c.name)}</div></div>`;
 }
@@ -41,10 +43,10 @@ const TOPICS = {
     title: "Major Arcana",
     intro: "The 22 Major Arcana cards are the big life lessons, from The Fool (0) to The World (XXI).",
     sets: {
-      meaning: { q: "What does this card mean?", items: MAJORS.map((m) => ({ q: `${m.r} · ${m.name}`, a: m.kw })) },
+      meaning: { q: "What does this card mean?", items: MAJORS.map((m) => ({ img: `cards/M${m.n}.jpg`, q: `${m.r} · ${m.name}`, a: m.kw })) },
       number:  { q: "Which card has this number?", items: MAJORS.map((m) => ({ q: m.r, a: m.name })) },
     },
-    flash: MAJORS.map((m) => ({ front: m.name, frontSub: m.r, back: m.kw, backSub: "Hint: " + m.hint })),
+    flash: MAJORS.map((m) => ({ img: `cards/M${m.n}.jpg`, front: m.name, frontSub: m.r, back: m.kw, backSub: "Hint: " + m.hint })),
   },
   suits: {
     title: "Suits",
@@ -66,7 +68,7 @@ const TOPICS = {
       theme: { q: "What is this number's theme?", items: NUMBERS.map((n) => ({ q: n.n === 1 ? "Ace" : `${n.n} · ${n.name}`, a: n.theme })) },
       about: { q: "Which number is this?", items: NUMBERS.map((n) => ({ q: n.about, a: n.name })) },
       combo: { q: "Which card means this? (suit + number)", items: SUIT_ORDER.flatMap((s) =>
-               NUMBERS.map((n, i) => ({ q: PIPS[s][i][0], a: `${n.name} of ${s}` }))) },
+               NUMBERS.map((n, i) => ({ q: PIPS[s][i][0], a: `${n.name} of ${s}`, imgAfter: `cards/${s[0]}${n.n}.jpg` }))) },
     },
     flash: NUMBERS.map((n) => ({ front: n.name, frontSub: n.n === 1 ? "A" : String(n.n), back: n.theme, backSub: n.about })),
   },
@@ -86,7 +88,8 @@ const routes = {
         <a class="tile" href="#reading"><b>✦ Practice reading</b><span class="muted">Deal random cards. Tap for a hint, the full reading and the reversed reading.</span></a>
       </div>
       <h3>Reader's reminder</h3>
-      <div class="tip">${esc(READER_TIPS[0])}</div>`;
+      <div class="tip">${esc(READER_TIPS[0])}</div>
+      <p class="muted center" style="margin-top:24px;font-size:.8rem">Card art by Pamela Colman Smith, Rider-Waite-Smith deck (1909), public domain.</p>`;
   },
 
   lessons() {
@@ -169,7 +172,7 @@ function dailyCard() {
     saved = { key, id: card.id, reversed: Math.random() < 0.25, tip: Math.floor(Math.random() * READER_TIPS.length) };
     store.set("daily", saved);
   }
-  return { card: DECK.find((c) => c.id === saved.id), reversed: saved.reversed, tip: READER_TIPS[saved.tip], date };
+  return { card: DECK.find((c) => c.id === saved.id) || DECK[0], reversed: saved.reversed, tip: READER_TIPS[saved.tip], date };
 }
 
 // ---------- lesson modes ----------
@@ -180,8 +183,8 @@ function flashView(topic, t) {
     $view.innerHTML = `
       <div class="progress"><div style="width:${((i + 1) / cards.length) * 100}%"></div></div>
       <p class="muted center">${i + 1} of ${cards.length} · tap the card to flip</p>
-      <div class="flash" id="fc"><div class="inner">
-        <div class="face"><div class="big">${esc(c.front)}</div><div class="sub">${esc(c.frontSub)}</div></div>
+      <div class="flash ${c.img ? "tall" : ""}" id="fc"><div class="inner">
+        <div class="face">${c.img ? `<img class="fimg" src="${c.img}" alt="">` : ""}<div class="big">${esc(c.front)}</div><div class="sub">${esc(c.frontSub)}</div></div>
         <div class="face back"><div class="big">${esc(c.back)}</div><div class="sub">${esc(c.backSub)}</div></div>
       </div></div>
       <div class="row" style="justify-content:space-between">
@@ -203,7 +206,7 @@ function quizView(topic, t) {
     const set = sets[Math.floor(Math.random() * sets.length)];
     const item = set.items[Math.floor(Math.random() * set.items.length)];
     const wrong = pick([...new Set(set.items.map((x) => x.a))].filter((a) => a !== item.a), 3);
-    return { prompt: set.q, q: item.q, a: item.a, choices: shuffle([item.a, ...wrong]) };
+    return { prompt: set.q, q: item.q, a: item.a, img: item.img, imgAfter: item.imgAfter, choices: shuffle([item.a, ...wrong]) };
   });
   let i = 0, score = 0;
   const render = () => {
@@ -222,6 +225,7 @@ function quizView(topic, t) {
       <div class="progress"><div style="width:${(i / qs.length) * 100}%"></div></div>
       <p class="muted">Question ${i + 1} of ${qs.length} · Score ${score}</p>
       <p class="muted" style="margin-bottom:0">${esc(q.prompt)}</p>
+      ${q.img ? `<img class="qimg" src="${q.img}" alt="">` : ""}
       <h2>${esc(q.q)}</h2>
       <div class="choices">${q.choices.map((c) => `<button class="choice">${esc(c)}</button>`).join("")}</div>
       <div class="feedback" id="fb"></div>`;
@@ -230,7 +234,7 @@ function quizView(topic, t) {
       if (ok) score++;
       $view.querySelectorAll(".choice").forEach((x) => { x.disabled = true; if (x.textContent === q.a) x.classList.add("right"); });
       if (!ok) b.classList.add("wrong");
-      $view.querySelector("#fb").innerHTML = `<p>${ok ? "✓ Correct!" : `✗ It's <b>${esc(q.a)}</b>.`}</p><button class="btn" id="nx">${i === qs.length - 1 ? "See score" : "Next"}</button>`;
+      $view.querySelector("#fb").innerHTML = `${q.imgAfter ? `<img class="qimg" src="${q.imgAfter}" alt="${esc(q.a)}">` : ""}<p>${ok ? "✓ Correct!" : `✗ It's <b>${esc(q.a)}</b>.`}</p><button class="btn" id="nx">${i === qs.length - 1 ? "See score" : "Next"}</button>`;
       $view.querySelector("#nx").onclick = () => { i++; render(); };
     });
   };
