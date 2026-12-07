@@ -141,7 +141,8 @@ const TOPICS = {
 
 
 // ---------- my notes (song lyrics and personal notes, saved on this device) ----------
-const NOTE_KINDS = { lyric: "Song lyric", note: "Note" };
+const PH = { song: "Song — Artist, and why it fits this card…", lyric: "Lyrics that remind you of this card, and the song and artist…", note: "What this card means to you…" };
+const NOTE_KINDS = { song: "Song pairing", lyric: "Song lyric", note: "Note" };
 const getNotes = (id) => store.get("notes", {})[id] || [];
 function setNotes(id, list) {
   const all = store.get("notes", {});
@@ -155,7 +156,7 @@ function notesBlock(c) {
   return `<div class="notes" data-card="${c.id}">
     <div class="notes-head"><b>My notes</b><span class="muted small">${list.length ? list.length + (list.length > 1 ? " notes" : " note") : "None yet"}</span></div>
     ${list.map((n) => `<div class="note ${n.kind}" data-note="${n.id}">
-      <div class="note-kind">${n.kind === "lyric" ? "♪ " : ""}${esc(NOTE_KINDS[n.kind] || "Note")}</div>
+      <div class="note-kind">${n.kind !== "note" ? "♪ " : ""}${esc(NOTE_KINDS[n.kind] || "Note")}</div>
       <div class="note-text">${esc(n.text)}</div>
       <div class="note-actions"><button class="link" data-edit>Edit</button><button class="link" data-del>Delete</button></div>
     </div>`).join("")}
@@ -167,7 +168,7 @@ function noteEditor(n = { kind: "lyric", text: "" }) {
     <div class="seg" role="group" aria-label="Kind of note">
       ${Object.entries(NOTE_KINDS).map(([k, v]) => `<button type="button" data-kind="${k}" class="${n.kind === k ? "on" : ""}">${v}</button>`).join("")}
     </div>
-    <textarea rows="5" placeholder="${n.kind === "lyric" ? "Lyrics that remind you of this card, and the song and artist…" : "What this card means to you…"}">${esc(n.text)}</textarea>
+    <textarea rows="5" placeholder="${PH[n.kind] || PH.note}">${esc(n.text)}</textarea>
     <div class="row"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-cancel>Cancel</button></div>
   </form>`;
 }
@@ -185,7 +186,7 @@ function openEditor(box, note) {
   form.querySelectorAll("[data-kind]").forEach((b) => b.onclick = () => {
     kind = b.dataset.kind; haptic();
     form.querySelectorAll("[data-kind]").forEach((x) => x.classList.toggle("on", x === b));
-    ta.placeholder = kind === "lyric" ? "Lyrics that remind you of this card, and the song and artist…" : "What this card means to you…";
+    ta.placeholder = PH[kind];
   });
   form.querySelector("[data-cancel]").onclick = () => rerenderNotes(box);
   form.onsubmit = (e) => {
@@ -213,6 +214,17 @@ $view.addEventListener("click", (e) => {
   }
 });
 
+// Add the built-in song pairings to notes once (and again only if the list gets a new version).
+(function seedSongs() {
+  if (typeof SONG_NOTES === "undefined" || store.get("songsSeeded", 0) >= SONG_NOTES_VERSION) return;
+  const all = store.get("notes", {});
+  for (const n of SONG_NOTES) {
+    const list = all[n.card] || (all[n.card] = []);
+    if (!list.some((x) => x.id === n.id)) list.push({ id: n.id, kind: "song", text: n.text, at: Date.now() });
+  }
+  store.set("notes", all); store.set("songsSeeded", SONG_NOTES_VERSION);
+})();
+
 function backupNotes() {
   const data = { app: "tarot-teacher", kind: "notes", saved: new Date().toISOString(), notes: store.get("notes", {}) };
   const a = document.createElement("a");
@@ -233,7 +245,7 @@ function restoreNotes(file, done) {
         if (!DECK.some((c) => c.id === id) || !Array.isArray(list)) continue;
         const have = new Set((all[id] || []).map((n) => n.id));
         const fresh = list.filter((n) => n && typeof n.text === "string" && !have.has(n.id))
-          .map((n) => ({ id: String(n.id), kind: n.kind === "note" ? "note" : "lyric", text: n.text, at: n.at || Date.now() }));
+          .map((n) => ({ id: String(n.id), kind: NOTE_KINDS[n.kind] ? n.kind : "note", text: n.text, at: n.at || Date.now() }));
         if (fresh.length) { all[id] = [...(all[id] || []), ...fresh]; added += fresh.length; }
       }
       store.set("notes", all); done(`Restored ${added} note${added === 1 ? "" : "s"}.`);
