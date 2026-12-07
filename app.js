@@ -9,17 +9,74 @@ const pick = (a, n) => shuffle(a).slice(0, n);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem("tarot:" + k)) ?? d; } catch { return d; } },
-  set(k, v) { localStorage.setItem("tarot:" + k, JSON.stringify(v)); },
+  set(k, v) { try { localStorage.setItem("tarot:" + k, JSON.stringify(v)); } catch {} },
 };
 const draftTag = (on) => on ? '<span class="draft" title="Written for the app, not from your guide">draft</span>' : "";
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const haptic = (p = 12) => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
 
-function cardFace(c, opts = {}) {
-  if (c.img) return `<div class="card img ${opts.big ? "big" : ""} ${opts.reversed ? "reversed" : ""}" role="img" aria-label="${esc(c.name)}${opts.reversed ? " (reversed)" : ""}">
-    <img src="${c.img}" alt="" loading="lazy"></div>`;
-  return `<div class="card ${opts.big ? "big" : ""} ${opts.reversed ? "reversed" : ""}" style="--c:${c.color}" aria-label="${esc(c.name)}${opts.reversed ? " (reversed)" : ""}">
-    <div class="lab">${esc(c.label)}</div><div class="sym">${c.sym}</div><div class="nm">${esc(c.name)}</div></div>`;
+// ---------- light / dark ----------
+function currentTheme() {
+  return document.documentElement.dataset.theme ||
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#0c1f21" : "#f3faf8";
+}
+applyTheme(currentTheme());
+document.getElementById("theme").onclick = () => {
+  const t = currentTheme() === "dark" ? "light" : "dark";
+  applyTheme(t); store.set("theme", t); haptic();
+};
+
+// ---------- celebration ----------
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const box = document.getElementById("confetti");
+  const colors = ["#0e8a84", "#4fd1c5", "#f0c674", "#f29e8e", "#8fd3a8"];
+  box.innerHTML = Array.from({ length: 70 }, () => {
+    const x = Math.random() * 100, dx = (Math.random() - .5) * 160, rot = Math.random() * 720;
+    return `<i style="left:${x}vw;background:${colors[Math.floor(Math.random() * colors.length)]};--dx:${dx}px;--rot:${rot}deg;animation-delay:${Math.random() * .4}s"></i>`;
+  }).join("");
+  haptic([20, 40, 20]);
+  setTimeout(() => { box.innerHTML = ""; }, 2400);
 }
 
+// ---------- progress + streak ----------
+function getProg(topic) { return store.get("prog", {})[topic] || { seen: [], match: 0, best: store.get("best", {})[topic] ?? 0 }; }
+function setProg(topic, fn) { const all = store.get("prog", {}); all[topic] = fn(getProg(topic)); store.set("prog", all); }
+function topicPct(topic) {
+  const p = getProg(topic), n = TOPICS[topic].flash.length;
+  return Math.round(((Math.min(p.seen.length / n, 1)) + Math.min(p.match / 3, 1) + (p.best || 0) / 10) / 3 * 100);
+}
+function ring(pct) {
+  const r = 26, c = 2 * Math.PI * r;
+  return `<div class="ring" role="img" aria-label="${pct}% done"><svg viewBox="0 0 64 64">
+    <circle class="track" cx="32" cy="32" r="${r}"/><circle class="bar" cx="32" cy="32" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}"/>
+    </svg><span>${pct}%</span></div>`;
+}
+function streak() {
+  const s = store.get("streak", { last: null, count: 0 });
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  return s.last === dayKey() || s.last === dayKey(y) ? s.count : 0;
+}
+function markStudiedToday() {
+  const s = store.get("streak", { last: null, count: 0 });
+  if (s.last === dayKey()) return false;
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  store.set("streak", { last: dayKey(), count: s.last === dayKey(y) ? s.count + 1 : 1 });
+  return true;
+}
+
+// ---------- card pieces ----------
+function flipCard(c, { reversed = false, open = false, small = false } = {}) {
+  return `<button class="flipcard ${small ? "sm" : ""} ${reversed ? "reversed" : ""} ${open ? "open" : ""}" aria-label="${open ? esc(c.name) : "Face-down card. Tap to turn it over."}">
+    <div class="inner">
+      <div class="side back"><span>Tap to turn</span></div>
+      <div class="side front"><img src="${c.img}" alt="${esc(c.name)}${reversed ? " (reversed)" : ""}"></div>
+    </div></button>`;
+}
 function revealBlock(title, text, isDraft) {
   return `<div class="reveal"><button class="lid" data-reveal>${esc(title)}</button>
     <div class="body" hidden><b>${esc(title)}${draftTag(isDraft)}</b>${esc(text)}</div></div>`;
@@ -32,9 +89,16 @@ function cardReveals(c) {
 $view.addEventListener("click", (e) => {
   const lid = e.target.closest("[data-reveal]");
   if (!lid) return;
-  lid.hidden = true;
-  lid.nextElementSibling.hidden = false;
+  haptic();
+  lid.parentElement.querySelector(".body").hidden = false;
+  lid.remove();
 });
+
+const ICON = {
+  sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></svg>',
+  book: '<svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM13 4h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  cards: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="9" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-10 7.5 13)"/><rect x="11" y="4" width="9" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(8 15.5 11)"/></svg>',
+};
 
 // ---------- lesson content ----------
 // Each topic has "sets" of question → answer pairs. Quiz choices and match pairs come from one set.
@@ -74,57 +138,90 @@ const TOPICS = {
   },
 };
 
+
 // ---------- views ----------
 const routes = {
   home() {
     setTitle("Tarot Teacher");
-    const today = dailyCard();
+    const { card, reversed, date } = dailyCard();
+    const flipped = store.get("dailyOpened", null) === dayKey();
+    const total = Math.round(Object.keys(TOPICS).reduce((s, k) => s + topicPct(k), 0) / Object.keys(TOPICS).length);
+    const st = streak();
     $view.innerHTML = `
-      <h2>Welcome back</h2>
+      <h2>${greeting()}</h2>
       <p class="muted">Learn the cards a little at a time, then practice reading.</p>
+      <a class="hero" href="#daily">
+        ${flipped ? `<img src="${card.img}" alt="" style="${reversed ? "transform:rotate(180deg)" : ""}">` : `<div class="flipcard" style="width:104px;margin:0;pointer-events:none"><div class="inner"><div class="side back"></div></div></div>`}
+        <div><div class="eyebrow">Today's card</div>
+          <div class="name">${flipped ? esc(card.name) : "Waiting to be turned over"}</div>
+          <span class="muted small">${date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span></div>
+      </a>
+      <div class="stats">
+        <div class="stat"><div class="num">${st}</div><div class="muted">day streak${st ? "" : ". Turn today's card to start one!"}</div></div>
+        <div class="stat"><div class="num">${total}%</div><div class="muted">of lessons done</div></div>
+      </div>
+      <h3>Keep going</h3>
       <div class="tiles">
-        <a class="tile" href="#daily"><b>☀ Today's card: ${esc(today.card.name)}</b><span class="muted">One card a day with a reading tip.</span></a>
-        <a class="tile" href="#lessons"><b>✎ Mini lessons</b><span class="muted">Flash cards, match up and quick quiz on the Major Arcana, suits and numbers.</span></a>
-        <a class="tile" href="#reading"><b>✦ Practice reading</b><span class="muted">Deal random cards. Tap for a hint, the full reading and the reversed reading.</span></a>
+        <a class="tile" href="#lessons"><div class="badge">${ICON.book}</div><div class="tx"><b>Mini lessons</b><span class="muted">Flash cards, match up and quick quiz</span></div><span class="go">›</span></a>
+        <a class="tile" href="#reading"><div class="badge">${ICON.cards}</div><div class="tx"><b>Practice reading</b><span class="muted">Deal cards and read them</span></div><span class="go">›</span></a>
       </div>
       <h3>Reader's reminder</h3>
       <div class="tip">${esc(READER_TIPS[0])}</div>
-      <p class="muted center" style="margin-top:24px;font-size:.8rem">Card art by Pamela Colman Smith, Rider-Waite-Smith deck (1909), public domain.</p>`;
+      <p class="muted center small" style="margin-top:28px">Card art by Pamela Colman Smith, Rider-Waite-Smith deck (1909), public domain.</p>`;
   },
 
   lessons() {
-    setTitle("Mini lessons");
-    const best = store.get("best", {});
-    $view.innerHTML = Object.entries(TOPICS).map(([key, t]) => `
-      <h3>${esc(t.title)}</h3>
-      <p class="muted">${esc(t.intro)}</p>
-      <div class="tiles">
-        <a class="tile" href="#lesson/${key}/flash"><b>Flash cards</b><span class="muted">Tap a card to flip it.</span></a>
-        <a class="tile" href="#lesson/${key}/match"><b>Match up</b><span class="muted">Tap one on the left, then its partner on the right.</span></a>
-        <a class="tile" href="#lesson/${key}/quiz"><b>Quick quiz</b><span class="muted">10 questions, four choices each.${best[key] != null ? ` Best: ${best[key]}/10` : ""}</span></a>
-      </div>`).join("") + `
+    setTitle("Learn");
+    const best = (k) => getProg(k).best;
+    $view.innerHTML = `<p class="muted">Pick a topic. Your ring fills as you flip every flash card, finish 3 match rounds and ace the quiz.</p>` +
+      Object.entries(TOPICS).map(([key, t]) => {
+        const p = getProg(key);
+        return `<section class="topic">
+          <div class="topic-head">${ring(topicPct(key))}<div><h3>${esc(t.title)}</h3><p class="muted">${esc(t.intro)}</p></div></div>
+          <div class="modes">
+            <a class="mode" href="#lesson/${key}/flash">Flash cards<small>${Math.min(p.seen.length, t.flash.length)}/${t.flash.length} seen</small></a>
+            <a class="mode" href="#lesson/${key}/match">Match up<small>${Math.min(p.match, 3)}/3 rounds</small></a>
+            <a class="mode" href="#lesson/${key}/quiz">Quick quiz<small>Best ${best(key)}/10</small></a>
+          </div></section>`;
+      }).join("") + `
       <h3>Reading reversals</h3>
-      <div class="tiles">${REVERSAL_WAYS.map((r) => `<div class="tile"><b>${esc(r.name)}</b><span class="muted">${esc(r.about)}</span></div>`).join("")}</div>`;
+      <div class="tiles">${REVERSAL_WAYS.map((r) => `<div class="tip"><div class="label">${esc(r.name)}</div>${esc(r.about)}</div>`).join("")}</div>`;
   },
 
   lesson(topic, mode) {
     const t = TOPICS[topic];
     if (!t) return go("lessons");
-    setTitle(`${t.title} · ${{ flash: "Flash cards", match: "Match up", quiz: "Quick quiz" }[mode]}`, "lessons");
+    setTitle(`${{ flash: "Flash cards", match: "Match up", quiz: "Quick quiz" }[mode] || "Flash cards"}`, "lessons");
     ({ flash: flashView, match: matchView, quiz: quizView }[mode] || flashView)(topic, t);
   },
 
   daily() {
     setTitle("Daily card");
     const { card, reversed, tip, date } = dailyCard();
+    const opened = store.get("dailyOpened", null) === dayKey();
     $view.innerHTML = `
       <p class="muted center">${date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
-      <div class="row" style="justify-content:center;margin:10px 0 14px">${cardFace(card, { big: true, reversed })}</div>
-      <h2 class="center">${esc(card.name)}${reversed ? " (reversed)" : ""}</h2>
-      <p class="muted center">Before you peek, what do you think it means?</p>
-      ${cardReveals(card)}
-      <h3>Tip of the day</h3>
-      <div class="tip">${esc(tip)}</div>`;
+      ${flipCard(card, { reversed, open: opened })}
+      <p class="flip-hint" ${opened ? "hidden" : ""}>Take a breath, then tap the card to turn it over.</p>
+      <div class="after" ${opened ? "" : "hidden"}>
+        <h2 class="center" style="margin-top:18px">${esc(card.name)}${reversed ? " (reversed)" : ""}</h2>
+        <p class="muted center">Before you peek, what do you think it means?</p>
+        ${cardReveals(card)}
+        <h3>Tip of the day</h3>
+        <div class="tip">${esc(tip)}</div>
+      </div>`;
+    const fc = $view.querySelector(".flipcard");
+    fc.onclick = () => {
+      if (fc.classList.contains("open")) return;
+      fc.classList.add("open"); fc.setAttribute("aria-label", card.name); haptic(25);
+      store.set("dailyOpened", dayKey());
+      const isNew = markStudiedToday();
+      setTimeout(() => {
+        $view.querySelector(".flip-hint").hidden = true;
+        $view.querySelector(".after").hidden = false;
+        if (isNew && streak() > 1) confetti();
+      }, 450);
+    };
   },
 
   reading() {
@@ -132,31 +229,43 @@ const routes = {
     const prefs = store.get("readingPrefs", { count: 3, reversals: true });
     const render = (cards) => {
       $view.innerHTML = `
-        <div class="row" style="justify-content:space-between">
-          <div class="seg" role="group" aria-label="Number of cards">
-            ${[1, 3, 5].map((n) => `<button data-count="${n}" class="${prefs.count === n ? "on" : ""}">${n} card${n > 1 ? "s" : ""}</button>`).join("")}
-          </div>
-          <label class="toggle"><input type="checkbox" id="rev" ${prefs.reversals ? "checked" : ""}> Reversals</label>
-        </div>
-        <div class="row" style="margin:14px 0"><button class="btn" id="deal">${cards ? "Deal again" : "Deal cards"}</button></div>
-        ${cards ? `<div class="spread">${cards.map((d, i) => `
-          <section class="spread-card">
-            <div class="pos">${esc(positions(prefs.count)[i])}${draftTag(true)}</div>
-            <div class="head" style="margin-top:8px">
-              ${cardFace(d.card, { reversed: d.reversed })}
-              <div><h2 style="margin-top:0">${esc(d.card.name)}</h2>
-                ${d.reversed ? '<p class="muted">Drawn reversed. Try reading the reversed meaning, or flip it upright and carry on.</p>' : '<p class="muted">Drawn upright.</p>'}
-              </div>
+        <div class="controls">
+          <div class="row" style="justify-content:space-between">
+            <div class="seg" role="group" aria-label="Number of cards">
+              ${[1, 3, 5].map((n) => `<button data-count="${n}" class="${prefs.count === n ? "on" : ""}">${n} card${n > 1 ? "s" : ""}</button>`).join("")}
             </div>
-            ${cardReveals(d.card)}
-          </section>`).join("")}</div>` : '<p class="muted">Pick how many cards, then deal. Each card hides its hint, full reading and reversed reading until you tap.</p>'}`;
-      $view.querySelectorAll("[data-count]").forEach((b) => b.onclick = () => { prefs.count = +b.dataset.count; store.set("readingPrefs", prefs); render(null); });
+            <label class="toggle"><input type="checkbox" id="rev" ${prefs.reversals ? "checked" : ""}> Reversals</label>
+          </div>
+          <button class="btn wide" id="deal">${cards ? "Shuffle and deal again" : "Shuffle and deal"}</button>
+        </div>
+        ${cards ? `<div class="spread">${cards.map((d, i) => `
+          <section class="spread-card" data-i="${i}">
+            <div class="pos">${esc(positions(prefs.count)[i])}${draftTag(true)}</div>
+            ${flipCard(d.card, { reversed: d.reversed, small: true })}
+            <div class="after">
+              <h2>${esc(d.card.name)}</h2>
+              <p class="muted center">${d.reversed ? "Drawn reversed. Try the reversed meaning, or flip it upright and carry on." : "Drawn upright."}</p>
+              ${cardReveals(d.card)}
+            </div>
+          </section>`).join("")}</div>` : '<p class="muted center" style="margin-top:22px">Pick how many cards, then deal. Turn each card over when you are ready, then tap for its hint, full reading and reversed reading.</p>'}`;
+      $view.querySelectorAll("[data-count]").forEach((b) => b.onclick = () => { haptic(); prefs.count = +b.dataset.count; store.set("readingPrefs", prefs); render(null); });
       $view.querySelector("#rev").onchange = (e) => { prefs.reversals = e.target.checked; store.set("readingPrefs", prefs); };
-      $view.querySelector("#deal").onclick = () => render(pick(DECK, prefs.count).map((card) => ({ card, reversed: prefs.reversals && Math.random() < 0.3 })));
+      $view.querySelector("#deal").onclick = () => { haptic(20); render(pick(DECK, prefs.count).map((card) => ({ card, reversed: prefs.reversals && Math.random() < 0.3 }))); };
+      $view.querySelectorAll(".spread-card").forEach((sec) => {
+        const fc = sec.querySelector(".flipcard");
+        fc.onclick = () => {
+          if (fc.classList.contains("open")) return;
+          fc.classList.add("open"); haptic(25);
+          fc.setAttribute("aria-label", cards[+sec.dataset.i].card.name);
+          setTimeout(() => sec.classList.add("shown"), 450);
+        };
+      });
     };
     render(null);
   },
 };
+
+function greeting() { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }
 
 // Spread positions are drafts: the guide doesn't define any spreads.
 function positions(n) {
@@ -165,37 +274,42 @@ function positions(n) {
 
 function dailyCard() {
   const date = new Date();
-  const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+  const key = dayKey(date);
   let saved = store.get("daily", null);
-  if (!saved || saved.key !== key) {
+  if (!saved || saved.key !== key || !DECK.some((c) => c.id === saved.id)) {
     const card = DECK[Math.floor(Math.random() * DECK.length)];
     saved = { key, id: card.id, reversed: Math.random() < 0.25, tip: Math.floor(Math.random() * READER_TIPS.length) };
     store.set("daily", saved);
   }
-  return { card: DECK.find((c) => c.id === saved.id) || DECK[0], reversed: saved.reversed, tip: READER_TIPS[saved.tip], date };
+  return { card: DECK.find((c) => c.id === saved.id), reversed: saved.reversed, tip: READER_TIPS[saved.tip], date };
 }
 
 // ---------- lesson modes ----------
 function flashView(topic, t) {
-  let cards = shuffle(t.flash), i = 0;
+  let order = shuffle(t.flash.map((_, k) => k)), i = 0;
+  const seen = (k) => setProg(topic, (p) => ({ ...p, seen: p.seen.includes(k) ? p.seen : [...p.seen, k] }));
   const render = () => {
-    const c = cards[i];
+    const k = order[i], c = t.flash[k];
     $view.innerHTML = `
-      <div class="progress"><div style="width:${((i + 1) / cards.length) * 100}%"></div></div>
-      <p class="muted center">${i + 1} of ${cards.length} · tap the card to flip</p>
+      <div class="progress"><div style="width:${((i + 1) / order.length) * 100}%"></div></div>
+      <p class="muted center small">${esc(t.title)} · ${i + 1} of ${order.length} · tap the card to flip</p>
       <div class="flash ${c.img ? "tall" : ""}" id="fc"><div class="inner">
         <div class="face">${c.img ? `<img class="fimg" src="${c.img}" alt="">` : ""}<div class="big">${esc(c.front)}</div><div class="sub">${esc(c.frontSub)}</div></div>
         <div class="face back"><div class="big">${esc(c.back)}</div><div class="sub">${esc(c.backSub)}</div></div>
       </div></div>
       <div class="row" style="justify-content:space-between">
         <button class="btn ghost" id="prev" ${i === 0 ? "disabled" : ""}>Back</button>
-        <button class="btn ghost small" id="shuf">Shuffle</button>
-        <button class="btn" id="next">${i === cards.length - 1 ? "Start over" : "Next"}</button>
+        <button class="btn ghost" id="shuf">Shuffle</button>
+        <button class="btn" id="next">${i === order.length - 1 ? "Start over" : "Next"}</button>
       </div>`;
-    $view.querySelector("#fc").onclick = (e) => e.currentTarget.classList.toggle("flipped");
-    $view.querySelector("#prev").onclick = () => { i = Math.max(0, i - 1); render(); };
-    $view.querySelector("#next").onclick = () => { i = i === cards.length - 1 ? 0 : i + 1; render(); };
-    $view.querySelector("#shuf").onclick = () => { cards = shuffle(cards); i = 0; render(); };
+    $view.querySelector("#fc").onclick = (e) => { haptic(); e.currentTarget.classList.toggle("flipped"); seen(k); };
+    $view.querySelector("#prev").onclick = () => { haptic(); i = Math.max(0, i - 1); render(); };
+    $view.querySelector("#next").onclick = () => {
+      haptic();
+      if (i === order.length - 1) { confetti(); i = 0; } else i++;
+      render();
+    };
+    $view.querySelector("#shuf").onclick = () => { haptic(); order = shuffle(order); i = 0; render(); };
   };
   render();
 }
@@ -211,19 +325,21 @@ function quizView(topic, t) {
   let i = 0, score = 0;
   const render = () => {
     if (i === qs.length) {
-      const best = store.get("best", {});
-      if (best[topic] == null || score > best[topic]) { best[topic] = score; store.set("best", best); }
-      $view.innerHTML = `<div class="center"><p class="muted">You scored</p><div class="score">${score} / ${qs.length}</div>
+      const prev = getProg(topic).best || 0;
+      if (score > prev) setProg(topic, (p) => ({ ...p, best: score }));
+      $view.innerHTML = `<div class="center" style="margin-top:30px"><p class="muted">You scored</p><div class="score">${score} / ${qs.length}</div>
+        ${score > prev ? '<p><b>New personal best!</b></p>' : ""}
         <p>${score >= 9 ? "Wonderful! You know these well." : score >= 6 ? "Nice work. A few more rounds and it'll stick." : "Keep going. Try the flash cards, then come back."}</p>
-        <div class="row" style="justify-content:center"><button class="btn" id="again">Play again</button>
-        <a class="btn ghost" href="#lesson/${topic}/flash" style="text-decoration:none">Flash cards</a></div></div>`;
+        <div class="row" style="justify-content:center;margin-top:16px"><button class="btn" id="again">Play again</button>
+        <a class="btn ghost" href="#lesson/${topic}/flash">Flash cards</a></div></div>`;
       $view.querySelector("#again").onclick = () => quizView(topic, t);
+      if (score >= 8 || score > prev) confetti();
       return;
     }
     const q = qs[i];
     $view.innerHTML = `
       <div class="progress"><div style="width:${(i / qs.length) * 100}%"></div></div>
-      <p class="muted">Question ${i + 1} of ${qs.length} · Score ${score}</p>
+      <p class="muted small">${esc(t.title)} · Question ${i + 1} of ${qs.length} · Score ${score}</p>
       <p class="muted" style="margin-bottom:0">${esc(q.prompt)}</p>
       ${q.img ? `<img class="qimg" src="${q.img}" alt="">` : ""}
       <h2>${esc(q.q)}</h2>
@@ -232,17 +348,18 @@ function quizView(topic, t) {
     $view.querySelectorAll(".choice").forEach((b) => b.onclick = () => {
       const ok = b.textContent === q.a;
       if (ok) score++;
+      haptic(ok ? 15 : [30, 50, 30]);
       $view.querySelectorAll(".choice").forEach((x) => { x.disabled = true; if (x.textContent === q.a) x.classList.add("right"); });
       if (!ok) b.classList.add("wrong");
-      $view.querySelector("#fb").innerHTML = `${q.imgAfter ? `<img class="qimg" src="${q.imgAfter}" alt="${esc(q.a)}">` : ""}<p>${ok ? "✓ Correct!" : `✗ It's <b>${esc(q.a)}</b>.`}</p><button class="btn" id="nx">${i === qs.length - 1 ? "See score" : "Next"}</button>`;
-      $view.querySelector("#nx").onclick = () => { i++; render(); };
+      $view.querySelector("#fb").innerHTML = `${q.imgAfter ? `<img class="qimg" src="${q.imgAfter}" alt="${esc(q.a)}">` : ""}<p>${ok ? "✓ Correct!" : `✗ It's ${esc(q.a)}.`}</p><button class="btn wide" id="nx">${i === qs.length - 1 ? "See score" : "Next"}</button>`;
+      $view.querySelector("#nx").onclick = () => { haptic(); i++; render(); };
     });
   };
   render();
 }
 
 function matchView(topic, t) {
-  // Use sets with distinct answers; pick one set and up to 5 pairs.
+  // Use one set with distinct answers, and up to 5 pairs.
   const sets = Object.values(t.sets);
   const set = sets[Math.floor(Math.random() * sets.length)];
   const byAnswer = new Map();
@@ -251,6 +368,7 @@ function matchView(topic, t) {
   const left = shuffle(pairs), right = shuffle(pairs);
   let sel = null, matched = 0, misses = 0;
   $view.innerHTML = `
+    <p class="muted small">${esc(t.title)}</p>
     <p class="muted">${esc(set.q)} Tap one on the left, then its match on the right.</p>
     <div class="match">
       <div class="col">${left.map((p) => `<button class="choice" data-side="L" data-k="${p.k}">${esc(p.q)}</button>`).join("")}</div>
@@ -261,18 +379,22 @@ function matchView(topic, t) {
   $view.querySelectorAll(".match .choice").forEach((b) => b.onclick = () => {
     if (b.dataset.side === "L" || !sel) {
       if (b.dataset.side === "R") { fb.textContent = "Start with the left column."; return; }
+      haptic();
       $view.querySelectorAll('.choice[data-side="L"]').forEach((x) => x.classList.remove("sel"));
       sel = b; b.classList.add("sel"); fb.textContent = ""; return;
     }
     if (b.dataset.k === sel.dataset.k) {
+      haptic(15);
       [sel, b].forEach((x) => { x.classList.remove("sel"); x.classList.add("right", "done"); });
       sel = null; matched++;
       if (matched === pairs.length) {
-        fb.innerHTML = `<p>🎉 All matched${misses ? ` with ${misses} miss${misses > 1 ? "es" : ""}` : " with no misses"}!</p><button class="btn" id="again">New round</button>`;
+        setProg(topic, (p) => ({ ...p, match: p.match + 1 }));
+        fb.innerHTML = `<p>All matched${misses ? ` with ${misses} miss${misses > 1 ? "es" : ""}` : " with no misses"}!</p><button class="btn wide" id="again">New round</button>`;
         $view.querySelector("#again").onclick = () => matchView(topic, t);
+        confetti();
       } else fb.textContent = "✓ Match!";
     } else {
-      misses++; b.classList.add("wrong"); fb.textContent = "Not quite, try another.";
+      misses++; haptic([30, 50, 30]); b.classList.add("wrong"); fb.textContent = "Not quite, try another.";
       setTimeout(() => b.classList.remove("wrong"), 600);
     }
   });
@@ -284,15 +406,17 @@ function setTitle(text, back = null) {
   $title.textContent = text; document.title = text === "Tarot Teacher" ? text : `${text} · Tarot Teacher`;
   backTo = back; $back.hidden = !back;
 }
-$back.onclick = () => go(backTo || "home");
+$back.onclick = () => { haptic(); go(backTo || "home"); };
 function go(hash) { location.hash = hash; }
 function route() {
   const [name, ...args] = (location.hash.slice(1) || "home").split("/");
   (routes[name] || routes.home)(...args);
-  const tab = name === "lesson" ? "lessons" : name;
+  const tab = name === "lesson" ? "lessons" : (routes[name] ? name : "home");
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
+  $view.classList.remove("enter"); void $view.offsetWidth; $view.classList.add("enter");
   window.scrollTo(0, 0);
 }
+document.querySelectorAll(".tabs a").forEach((a) => a.addEventListener("click", () => haptic(8)));
 window.addEventListener("hashchange", route);
 route();
 

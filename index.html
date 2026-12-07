@@ -3,26 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f7f7a">
+  <meta name="theme-color" content="#f3faf8">
   <meta name="description" content="Learn to read tarot with mini lessons, a daily card and practice readings.">
   <title>Tarot Teacher</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preload" href="fonts/nunito-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Apply the saved light/dark choice before the page draws, so it never flashes.
+    try { const t = JSON.parse(localStorage.getItem("tarot:theme")); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
 </head>
 <body>
   <header class="topbar">
-    <button id="back" class="icon-btn" aria-label="Back" hidden>‹</button>
+    <button id="back" class="icon-btn" aria-label="Back" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
     <h1 id="title">Tarot Teacher</h1>
+    <button id="theme" class="icon-btn" aria-label="Switch light or dark mode">
+      <svg class="moon" viewBox="0 0 24 24" width="22" height="22"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></svg>
+    </button>
   </header>
   <main id="view" tabindex="-1"></main>
   <nav class="tabs" aria-label="Main">
-    <a href="#home" data-tab="home"><span>☾</span>Home</a>
-    <a href="#lessons" data-tab="lessons"><span>✎</span>Lessons</a>
-    <a href="#daily" data-tab="daily"><span>☀</span>Daily</a>
-    <a href="#reading" data-tab="reading"><span>✦</span>Reading</a>
+    <a href="#home" data-tab="home">
+      <svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Home</a>
+    <a href="#lessons" data-tab="lessons">
+      <svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM13 4h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Learn</a>
+    <a href="#daily" data-tab="daily">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></svg>Daily</a>
+    <a href="#reading" data-tab="reading">
+      <svg viewBox="0 0 24 24"><rect x="3" y="6" width="9" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-10 7.5 13)"/><rect x="11" y="4" width="9" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(8 15.5 11)"/></svg>Read</a>
   </nav>
+  <div id="confetti" aria-hidden="true"></div>
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>
