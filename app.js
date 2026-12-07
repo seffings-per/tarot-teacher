@@ -79,7 +79,7 @@ const routes = {
     const today = dailyCard();
     $view.innerHTML = `
       <h2>Welcome back</h2>
-      <p class="muted">Learn the cards a little at a time, then practise reading.</p>
+      <p class="muted">Learn the cards a little at a time, then practice reading.</p>
       <div class="tiles">
         <a class="tile" href="#daily"><b>☀ Today's card: ${esc(today.card.name)}</b><span class="muted">One card a day with a reading tip.</span></a>
         <a class="tile" href="#lessons"><b>✎ Mini lessons</b><span class="muted">Flash cards, match up and quick quiz on the Major Arcana, suits and numbers.</span></a>
