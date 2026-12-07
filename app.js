@@ -95,6 +95,7 @@ $view.addEventListener("click", (e) => {
 });
 
 const ICON = {
+  note: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></svg>',
   book: '<svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM13 4h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   cards: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="9" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-10 7.5 13)"/><rect x="11" y="4" width="9" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(8 15.5 11)"/></svg>',
@@ -139,8 +140,151 @@ const TOPICS = {
 };
 
 
+// ---------- my notes (song lyrics and personal notes, saved on this device) ----------
+const NOTE_KINDS = { lyric: "Song lyric", note: "Note" };
+const getNotes = (id) => store.get("notes", {})[id] || [];
+function setNotes(id, list) {
+  const all = store.get("notes", {});
+  if (list.length) all[id] = list; else delete all[id];
+  store.set("notes", all);
+}
+const noteCount = () => Object.values(store.get("notes", {})).reduce((s, l) => s + l.length, 0);
+
+function notesBlock(c) {
+  const list = getNotes(c.id);
+  return `<div class="notes" data-card="${c.id}">
+    <div class="notes-head"><b>My notes</b><span class="muted small">${list.length ? list.length + (list.length > 1 ? " notes" : " note") : "None yet"}</span></div>
+    ${list.map((n) => `<div class="note ${n.kind}" data-note="${n.id}">
+      <div class="note-kind">${n.kind === "lyric" ? "♪ " : ""}${esc(NOTE_KINDS[n.kind] || "Note")}</div>
+      <div class="note-text">${esc(n.text)}</div>
+      <div class="note-actions"><button class="link" data-edit>Edit</button><button class="link" data-del>Delete</button></div>
+    </div>`).join("")}
+    <button class="btn ghost wide" data-add>+ Add a song lyric or note</button>
+  </div>`;
+}
+function noteEditor(n = { kind: "lyric", text: "" }) {
+  return `<form class="note-form">
+    <div class="seg" role="group" aria-label="Kind of note">
+      ${Object.entries(NOTE_KINDS).map(([k, v]) => `<button type="button" data-kind="${k}" class="${n.kind === k ? "on" : ""}">${v}</button>`).join("")}
+    </div>
+    <textarea rows="5" placeholder="${n.kind === "lyric" ? "Lyrics that remind you of this card, and the song and artist…" : "What this card means to you…"}">${esc(n.text)}</textarea>
+    <div class="row"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-cancel>Cancel</button></div>
+  </form>`;
+}
+function rerenderNotes(box) {
+  const c = DECK.find((x) => x.id === box.dataset.card);
+  box.outerHTML = notesBlock(c);
+}
+function openEditor(box, note) {
+  box.querySelector(".note-form")?.remove();
+  const holder = note ? box.querySelector(`[data-note="${note.id}"]`) : box.querySelector("[data-add]");
+  holder.insertAdjacentHTML("afterend", noteEditor(note || undefined));
+  holder.hidden = true;
+  const form = box.querySelector(".note-form"), ta = form.querySelector("textarea");
+  let kind = note ? note.kind : "lyric";
+  form.querySelectorAll("[data-kind]").forEach((b) => b.onclick = () => {
+    kind = b.dataset.kind; haptic();
+    form.querySelectorAll("[data-kind]").forEach((x) => x.classList.toggle("on", x === b));
+    ta.placeholder = kind === "lyric" ? "Lyrics that remind you of this card, and the song and artist…" : "What this card means to you…";
+  });
+  form.querySelector("[data-cancel]").onclick = () => rerenderNotes(box);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const text = ta.value.trim();
+    if (!text) { ta.focus(); return; }
+    const list = getNotes(box.dataset.card);
+    if (note) Object.assign(list.find((x) => x.id === note.id), { kind, text, edited: Date.now() });
+    else list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind, text, at: Date.now() });
+    setNotes(box.dataset.card, list); haptic(15); rerenderNotes(box);
+  };
+  ta.focus();
+}
+$view.addEventListener("click", (e) => {
+  const box = e.target.closest(".notes");
+  if (!box) return;
+  const noteEl = e.target.closest("[data-note]");
+  const note = noteEl && getNotes(box.dataset.card).find((n) => n.id === noteEl.dataset.note);
+  if (e.target.closest("[data-add]")) { haptic(); openEditor(box, null); }
+  else if (e.target.closest("[data-edit]") && note) { haptic(); openEditor(box, note); }
+  else if (e.target.closest("[data-del]") && note) {
+    const btn = e.target.closest("[data-del]");
+    if (btn.dataset.sure) { setNotes(box.dataset.card, getNotes(box.dataset.card).filter((n) => n.id !== note.id)); haptic(15); rerenderNotes(box); }
+    else { btn.dataset.sure = "1"; btn.textContent = "Tap again to delete"; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.textContent = "Delete"; } }, 3000); }
+  }
+});
+
+function backupNotes() {
+  const data = { app: "tarot-teacher", kind: "notes", saved: new Date().toISOString(), notes: store.get("notes", {}) };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  a.download = `tarot-notes-${dayKey()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function restoreNotes(file, done) {
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const data = JSON.parse(r.result);
+      if (!data || typeof data.notes !== "object") throw new Error();
+      const all = store.get("notes", {});
+      let added = 0;
+      for (const [id, list] of Object.entries(data.notes)) {
+        if (!DECK.some((c) => c.id === id) || !Array.isArray(list)) continue;
+        const have = new Set((all[id] || []).map((n) => n.id));
+        const fresh = list.filter((n) => n && typeof n.text === "string" && !have.has(n.id))
+          .map((n) => ({ id: String(n.id), kind: n.kind === "note" ? "note" : "lyric", text: n.text, at: n.at || Date.now() }));
+        if (fresh.length) { all[id] = [...(all[id] || []), ...fresh]; added += fresh.length; }
+      }
+      store.set("notes", all); done(`Restored ${added} note${added === 1 ? "" : "s"}.`);
+    } catch { done("That file isn't a Tarot Teacher notes backup."); }
+  };
+  r.readAsText(file);
+}
+
 // ---------- views ----------
 const routes = {
+  cards() {
+    setTitle("All cards", "home");
+    const all = store.get("notes", {});
+    const groups = [["Major Arcana", DECK.filter((c) => c.kind === "major")], ...SUIT_ORDER.map((s) => [s, DECK.filter((c) => c.suit === s)])];
+    const filter = store.get("cardsFilter", "all");
+    $view.innerHTML = `
+      <p class="muted">Tap any card to study it and add your own song lyrics or notes.</p>
+      <div class="seg" role="group" aria-label="Show">
+        <button data-f="all" class="${filter === "all" ? "on" : ""}">All cards</button>
+        <button data-f="notes" class="${filter === "notes" ? "on" : ""}">With my notes (${Object.keys(all).length})</button>
+      </div>
+      ${groups.map(([name, cards]) => {
+        const shown = filter === "notes" ? cards.filter((c) => all[c.id]) : cards;
+        return shown.length ? `<h3>${esc(name)}</h3><div class="grid">${shown.map((c) => `
+          <a class="thumb" href="#card/${c.id}"><img src="${c.img}" alt="" loading="lazy">
+            ${all[c.id] ? `<span class="count">${all[c.id].length}</span>` : ""}<span class="nm">${esc(c.name)}</span></a>`).join("")}</div>` : "";
+      }).join("") || '<p class="muted center" style="margin-top:24px">No notes yet. Open any card and tap "Add a song lyric or note".</p>'}
+      <h3>Backup</h3>
+      <div class="tip">
+        <p style="margin-top:0">Your notes are saved on this phone only. Save a backup file now and then, so you can restore them if you change phones or clear Chrome's data.</p>
+        <div class="row"><button class="btn" id="bk">Save backup file</button>
+        <label class="btn ghost">Restore from file<input type="file" id="rs" accept=".json,application/json" hidden></label></div>
+        <p class="muted small" id="bkmsg" style="margin-bottom:0"></p>
+      </div>`;
+    $view.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { haptic(); store.set("cardsFilter", b.dataset.f); routes.cards(); });
+    $view.querySelector("#bk").onclick = () => { haptic(); backupNotes(); $view.querySelector("#bkmsg").textContent = "Backup saved to your Downloads."; };
+    $view.querySelector("#rs").onchange = (e) => { const f = e.target.files[0]; if (f) restoreNotes(f, (msg) => { routes.cards(); $view.querySelector("#bkmsg").textContent = msg; }); };
+  },
+
+  card(id) {
+    const c = DECK.find((x) => x.id === id);
+    if (!c) return go("cards");
+    setTitle(c.name, "cards");
+    $view.innerHTML = `
+      ${flipCard(c, { open: true })}
+      <h2 class="center" style="margin-top:18px">${esc(c.name)}</h2>
+      <p class="muted center">${esc(c.keywords)}</p>
+      ${cardReveals(c)}
+      ${notesBlock(c)}`;
+  },
+
   home() {
     setTitle("Tarot Teacher");
     const { card, reversed, date } = dailyCard();
@@ -164,6 +308,7 @@ const routes = {
       <div class="tiles">
         <a class="tile" href="#lessons"><div class="badge">${ICON.book}</div><div class="tx"><b>Mini lessons</b><span class="muted">Flash cards, match up and quick quiz</span></div><span class="go">›</span></a>
         <a class="tile" href="#reading"><div class="badge">${ICON.cards}</div><div class="tx"><b>Practice reading</b><span class="muted">Deal cards and read them</span></div><span class="go">›</span></a>
+        <a class="tile" href="#cards"><div class="badge">${ICON.note}</div><div class="tx"><b>All cards & my notes</b><span class="muted">${noteCount() ? `${noteCount()} saved note${noteCount() === 1 ? "" : "s"} and lyrics` : "Add song lyrics and notes to any card"}</span></div><span class="go">›</span></a>
       </div>
       <h3>Reader's reminder</h3>
       <div class="tip">${esc(READER_TIPS[0])}</div>
@@ -207,6 +352,7 @@ const routes = {
         <h2 class="center" style="margin-top:18px">${esc(card.name)}${reversed ? " (reversed)" : ""}</h2>
         <p class="muted center">Before you peek, what do you think it means?</p>
         ${cardReveals(card)}
+        ${notesBlock(card)}
         <h3>Tip of the day</h3>
         <div class="tip">${esc(tip)}</div>
       </div>`;
@@ -246,6 +392,7 @@ const routes = {
               <h2>${esc(d.card.name)}</h2>
               <p class="muted center">${d.reversed ? "Drawn reversed. Try the reversed meaning, or flip it upright and carry on." : "Drawn upright."}</p>
               ${cardReveals(d.card)}
+              ${notesBlock(d.card)}
             </div>
           </section>`).join("")}</div>` : '<p class="muted center" style="margin-top:22px">Pick how many cards, then deal. Turn each card over when you are ready, then tap for its hint, full reading and reversed reading.</p>'}`;
       $view.querySelectorAll("[data-count]").forEach((b) => b.onclick = () => { haptic(); prefs.count = +b.dataset.count; store.set("readingPrefs", prefs); render(null); });
@@ -411,7 +558,7 @@ function go(hash) { location.hash = hash; }
 function route() {
   const [name, ...args] = (location.hash.slice(1) || "home").split("/");
   (routes[name] || routes.home)(...args);
-  const tab = name === "lesson" ? "lessons" : (routes[name] ? name : "home");
+  const tab = name === "lesson" ? "lessons" : (routes[name] && !["cards", "card"].includes(name) ? name : "home");
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
   $view.classList.remove("enter"); void $view.offsetWidth; $view.classList.add("enter");
   window.scrollTo(0, 0);

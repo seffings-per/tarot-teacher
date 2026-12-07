@@ -1,7 +1,7 @@
 // Offline support.
 // App files (HTML, JS, CSS, manifest) are network-first, so updates show up as soon as you're online.
 // Card images and icons are cache-first, since they never change.
-const CACHE = "tarot-v6";
+const CACHE = "tarot-v7";
 const FILES = ["./", "index.html", "styles.css", "data.js", "app.js", "manifest.json",
   "fonts/nunito-latin-400-normal.woff2", "fonts/nunito-latin-700-normal.woff2", "fonts/nunito-latin-800-normal.woff2",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",

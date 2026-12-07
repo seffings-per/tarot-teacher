@@ -250,3 +250,23 @@ p { margin: 6px 0 12px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* My notes */
+.notes { margin-top: 18px; background: var(--surface); border: 2px solid var(--soft); border-radius: 22px; padding: 16px; display: grid; gap: 10px; }
+.notes-head { display: flex; justify-content: space-between; align-items: baseline; }
+.notes-head b { font-weight: 800; font-size: 1.05rem; }
+.note { background: var(--soft); border-radius: 16px; padding: 12px 14px; animation: pop .3s ease; }
+.note.lyric .note-text { font-style: italic; }
+.note-kind { color: var(--accent); font-weight: 800; font-size: .8rem; }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 2px 0 4px; }
+.note-actions { display: flex; gap: 16px; }
+.link { background: none; border: 0; padding: 6px 0; font: inherit; font-size: .88rem; font-weight: 700; color: var(--accent); cursor: pointer; min-height: 36px; }
+.note-form { display: grid; gap: 10px; }
+.note-form textarea { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 2px solid var(--soft); border-radius: 14px; padding: 12px; resize: vertical; }
+.note-form textarea:focus { outline: none; border-color: var(--accent); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+.thumb { position: relative; text-decoration: none; color: var(--text); display: grid; gap: 4px; }
+.thumb img { width: 100%; aspect-ratio: 240/422; object-fit: cover; border-radius: 10px; box-shadow: 0 4px 12px #12393b26; }
+.thumb .nm { font-size: .78rem; font-weight: 700; line-height: 1.2; text-align: center; }
+.thumb .count { position: absolute; top: -6px; right: -6px; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: .78rem; min-width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; padding: 0 6px; }
+label.btn { cursor: pointer; }
