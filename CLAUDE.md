@@ -10,7 +10,9 @@ The owner isn't a programmer. Use plain English, and follow this for every new f
 2. **Build and test on a branch.** There are no automatic tests, so try the change in a browser at phone size (390 px wide), including offline. **Merging to `main` publishes the live app** through GitHub Pages, so ask first.
 3. **Walk through what changed,** and update the notes in the same change.
 
-**The notes** are an Obsidian vault in `docs/`, starting at `docs/Tarot Teacher.md`. With every change, add an entry to `Changes.md` and update the screen or How it works note it affects. Record choices in `Decisions.md` and loose ends in `Open questions.md`. Link notes with `[[wikilinks]]`.
+**The notes** live outside this repo, in the owner's main Obsidian vault on their computer: `OneDrive\Documents\Obsidian Vault\Tarot Teacher` in their user folder, starting at `Tarot Teacher.md`. Read them before starting work. With every change, add an entry to `Changes.md` and update the screen or How it works note it affects. Record choices in `Decisions.md` and loose ends in `Open questions.md`. Save designs and plans in `Designs/`, not in `docs/`. Several apps share the vault and some note names repeat, so link with the full path: `[[Tarot Teacher/Decisions|Decisions]]`.
+
+**Can't reach the vault** (a cloud session, for example)? Don't recreate `docs/`. Give the owner the note text at the end, so a chat on their computer can add it.
 
 **This repo is public.** Keep names, private details and unfixed security problems out of it.
 
