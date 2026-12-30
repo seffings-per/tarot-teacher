@@ -1,4 +1,4 @@
-// Card content. Upright meanings come from Sharon's tarot guide PDF.
+// Card content. Upright meanings come from a personal tarot guide.
 // Fields marked draft:true (hints and reversed meanings) were written for the app
 // and are NOT in the guide. Review and edit them freely.
 

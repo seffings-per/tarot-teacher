@@ -7,3 +7,5 @@ Upright meanings come from a personal tarot quick-reference guide. Reversed mean
 No build step: plain HTML, CSS and JavaScript. Card content lives in `data.js`.
 
 Card images: Pamela Colman Smith's art for the Rider-Waite-Smith deck (1909), public domain, resized from the scans in the `@cometpisces/tarot-kit-images` npm package.
+
+Notes on what the app does and why: open the `docs` folder in [Obsidian](https://obsidian.md) and start at *Tarot Teacher*.
